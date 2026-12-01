@@ -227,6 +227,24 @@ public class UserController : ControllerBase
         return Ok("A password reset link has been sent to your email.");
     }
 
+    [HttpPost("verify-reset-otp")]
+    [AllowAnonymous]
+    public IActionResult VerifyResetOtp([FromBody] VerifyResetOtpDto dto)
+    {
+        string cacheKey = $"OTP_{dto.Email}";
+        if (!_cache.TryGetValue(cacheKey, out string storedOtp))
+        {
+            return BadRequest("The OTP has expired or is invalid. Please request a new one.");
+        }
+
+        if (storedOtp != dto.OTP)
+        {
+            return BadRequest("Invalid OTP token.");
+        }
+
+        return Ok("OTP verified.");
+    }
+
     [HttpPost("reset-password")]
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
@@ -258,6 +276,7 @@ public class UserController : ControllerBase
 
 
         await _userRepository.UpdateUserAsync(user); // Push changes down to repository
+        _cache.Remove(cacheKey);
 
         return Ok("Your password has been reset successfully. You can now log in!");
     }

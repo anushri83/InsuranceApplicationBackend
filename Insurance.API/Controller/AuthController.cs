@@ -36,15 +36,15 @@ namespace Insurance.API.Controllers
                 }
                 return Ok(new { Token = token });
             }
-            //catch (Exception ex)
-            //{
-            //    return StatusCode(500, $"An error occurred during authentication: {ex.Message}");
-            //}
             catch (Exception ex)
             {
-                // 💡 Temporarily swap this out so we can read the raw stack trace in Swagger/Postman
-                return StatusCode(500, $"Debug Error: {ex.ToString()}");
+                return StatusCode(500, $"An error occurred during authentication: {ex.Message}");
             }
+            //catch (Exception ex)
+            //{
+            //    // 💡 Temporarily swap this out so we can read the raw stack trace in Swagger/Postman
+            //    return StatusCode(500, $"Debug Error: {ex.ToString()}");
+            //}
         }
     }
 }
