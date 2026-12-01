@@ -29,112 +29,112 @@ namespace Insurance.Api.BackgroundServices
         //A CancellationToken is used to notify a running task that the application is shutting down so it can stop gracefully.
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            // Keep running until the application shuts down.
-            //while (!stoppingToken.IsCancellationRequested)
-            //{
-            //    try
-            //    {
-            //        // Create a new scope because AppDbContext is a scoped service.
-            //        using (var scope = _services.CreateScope())
-            //        {
-            //            // Get database context from dependency injection.
-            //            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            //Keep running until the application shuts down.
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    // Create a new scope because AppDbContext is a scoped service.
+                    using (var scope = _services.CreateScope())
+                    {
+                        // Get database context from dependency injection.
+                        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            //            // Get email service from dependency injection.
-            //            var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
+                        // Get email service from dependency injection.
+                        var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
 
-            //            // Current UTC date and time.
-            //            var today = DateTime.UtcNow;
+                        // Current UTC date and time.
+                        var today = DateTime.UtcNow;
 
-            //            //  Find expired active policies
-            //            var expiredPolicies = await context.CustomerPolicies
+                        //  Find expired active policies
+                        var expiredPolicies = await context.CustomerPolicies
 
-            //                // Load User information
-            //                .Include(p => p.User)
+                            // Load User information
+                            .Include(p => p.User)
 
-            //                // Load Policy information
-            //                .Include(p => p.Policy)
+                            // Load Policy information
+                            .Include(p => p.Policy)
 
-            //                // Find policies that:Are still Active and EndDate has already passed
-            //                .Where(p =>p.Status == CustomerPolicyStatus.Active && p.EndDate < today)
+                            // Find policies that:Are still Active and EndDate has already passed
+                            .Where(p => p.Status == CustomerPolicyStatus.Active && p.EndDate < today)
 
-            //                .ToListAsync(stoppingToken);
+                            .ToListAsync(stoppingToken);
 
-            //            //  Update status and send expiration email
-            //            foreach (var policy in expiredPolicies)
-            //            {
-            //                // Change policy status
-            //                policy.Status = CustomerPolicyStatus.Expired;
+                        //  Update status and send expiration email
+                        foreach (var policy in expiredPolicies)
+                        {
+                            // Change policy status
+                            policy.Status = CustomerPolicyStatus.Expired;
 
-            //                // Update modification timestamp
-            //                policy.UpdatedAt = today;
+                            // Update modification timestamp
+                            policy.UpdatedAt = today;
 
-            //                // Send email notification
-            //                if (policy.User != null &&
-            //                    policy.Policy != null)
-            //                {
-            //                    await emailService.SendOtpEmailAsync(
-            //                        policy.User.Email,
+                            // Send email notification
+                            if (policy.User != null &&
+                                policy.Policy != null)
+                            {
+                                await emailService.SendOtpEmailAsync(
+                                    policy.User.Email,
 
-            //                        $"Your policy '{policy.Policy.PolicyName}' " +
-            //                        $"has expired. Please log in and renew it."
-            //                    );
-            //                }
-            //            }
+                                    $"Your policy '{policy.Policy.PolicyName}' " +
+                                    $"has expired. Please log in and renew it."
+                                );
+                            }
+                        }
 
-            //            // Find policies expiring in 7 days
-                        
-            //            var warningDate = today.AddDays(7);
+                        // Find policies expiring in 7 days
 
-            //            var upcomingExpirations = await context.CustomerPolicies
+                        var warningDate = today.AddDays(7);
 
-            //                .Include(p => p.User)
-            //                .Include(p => p.Policy)
+                        var upcomingExpirations = await context.CustomerPolicies
 
-            //                .Where(p =>
-            //                    p.Status == CustomerPolicyStatus.Active &&
-            //                    p.EndDate.Date == warningDate.Date)
+                            .Include(p => p.User)
+                            .Include(p => p.Policy)
 
-            //                .ToListAsync(stoppingToken);
+                            .Where(p =>
+                                p.Status == CustomerPolicyStatus.Active &&
+                                p.EndDate.Date == warningDate.Date)
 
-            //            //  Send renewal reminder email
-            //            foreach (var policy in upcomingExpirations)
-            //            {
-            //                if (policy.User != null &&
-            //                    policy.Policy != null)
-            //                {
-            //                    await emailService.SendOtpEmailAsync(
-            //                        policy.User.Email,
+                            .ToListAsync(stoppingToken);
 
-            //                        $"Your policy '{policy.Policy.PolicyName}' " +
-            //                        $"will expire in 7 days. Renew now to keep " +
-            //                        $"your No-Claim Bonus (NCB) benefits."
-            //                    );
-            //                }
-            //            }
+                        //  Send renewal reminder email
+                        foreach (var policy in upcomingExpirations)
+                        {
+                            if (policy.User != null &&
+                                policy.Policy != null)
+                            {
+                                await emailService.SendOtpEmailAsync(
+                                    policy.User.Email,
 
-            //            // status updates to database
-            //            if (expiredPolicies.Any())
-            //            {
-            //                await context.SaveChangesAsync(stoppingToken);
-            //            }
-            //        }
-            //    }
-            //    catch (Exception ex)
-            //    {
- 
-            //        // Prevents application crash if worker fails.
-            //        Console.WriteLine(
-            //            $"[CRITICAL] Policy Worker Error: {ex.Message}"
-            //        );
-            //    }
+                                    $"Your policy '{policy.Policy.PolicyName}' " +
+                                    $"will expire in 7 days. Renew now to keep " +
+                                    $"your No-Claim Bonus (NCB) benefits."
+                                );
+                            }
+                        }
 
-            //    //Sleep for 24 hours before checking again.
-            //    await Task.Delay(
-            //        TimeSpan.FromDays(1),
-            //        stoppingToken
-            //    );
-            //}
+                        // status updates to database
+                        if (expiredPolicies.Any())
+                        {
+                            await context.SaveChangesAsync(stoppingToken);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+
+                    // Prevents application crash if worker fails.
+                    Console.WriteLine(
+                        $"[CRITICAL] Policy Worker Error: {ex.Message}"
+                    );
+                }
+
+                //Sleep for 24 hours before checking again.
+                await Task.Delay(
+                    TimeSpan.FromDays(1),
+                    stoppingToken
+                );
+            }
         }
     }
 }

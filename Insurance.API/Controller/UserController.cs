@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Data;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 using Insurance.Application.Services;
+using System.Security.Cryptography;
 
 namespace Insurance.API.Controllers;
 
@@ -21,11 +22,18 @@ public class UserController : ControllerBase
     private readonly IUserService _userService;
     private readonly IUserRepository _userRepository;
     private readonly IMemoryCache _cache;
+    private readonly IEmailService _emailService;
 
-    public UserController(IUserService userService, IMemoryCache cache)
+    public UserController(
+        IUserService userService,
+        IUserRepository userRepository,
+        IMemoryCache cache,
+        IEmailService emailService)
     {
         _userService = userService;
+        _userRepository = userRepository;
         _cache = cache;
+        _emailService = emailService;
     }
 
     [HttpGet]
@@ -199,39 +207,57 @@ public class UserController : ControllerBase
 
     [HttpPost("forgot-password")]
     [AllowAnonymous]
-    public async Task<IActionResult> ForgotPassword(string Email)
+    public async Task<IActionResult> ForgotPassword([FromQuery] string email)
     {
-        var user = await _userService.GetUserByEmailAsync(Email);
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return BadRequest("Email address is required.");
+        }
 
-        if (user == null)
+        var requestedEmail = email.Trim();
+
+        User user;
+        try
+        {
+            user = await _userService.GetUserByEmailAsync(requestedEmail);
+        }
+        catch (KeyNotFoundException)
         {
             return BadRequest("Email address not found.");
         }
-        // 1. Generate the 6-digit OTP
-        var random = new Random();
-        string generatedOtp = random.Next(100000, 999999).ToString();
 
-        // 2. Configure the 1-minute absolute expiration rule
+        var otp = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var normalizedEmail = user.Email.Trim().ToLowerInvariant();
+        var cacheKey = $"OTP_{normalizedEmail}";
+
         var cacheOptions = new MemoryCacheEntryOptions()
             .SetAbsoluteExpiration(TimeSpan.FromMinutes(1));
 
-        // 3. Save the OTP directly to RAM using the email as a unique locker key
-        string cacheKey = $"OTP_{Email}";
-        _cache.Set(cacheKey, generatedOtp, cacheOptions);
+        try
+        {
+            await _emailService.SendOtpEmailAsync(user.Email, otp);
+            _cache.Set(cacheKey, otp, cacheOptions);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _cache.Remove(cacheKey);
+            return StatusCode(500, ex.Message);
+        }
+        catch (Exception)
+        {
+            _cache.Remove(cacheKey);
+            return StatusCode(500, "Unable to send the password reset OTP.");
+        }
 
-        Console.WriteLine($"====================================");
-        Console.WriteLine($"[RAM CACHE OTP] -> {Email}: {generatedOtp} (Expires in 60s)");
-        Console.WriteLine($"====================================");
-        // 3. If it is NOT null, your server generates the link/OTP here in the background
-        // _emailService.SendResetLink(user.Email, generatedToken); 
-        return Ok("A password reset link has been sent to your email.");
+        return Ok("A password reset OTP has been sent to your email.");
     }
 
     [HttpPost("verify-reset-otp")]
     [AllowAnonymous]
     public IActionResult VerifyResetOtp([FromBody] VerifyResetOtpDto dto)
     {
-        string cacheKey = $"OTP_{dto.Email}";
+        var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+        string cacheKey = $"OTP_{normalizedEmail}";
         if (!_cache.TryGetValue(cacheKey, out string storedOtp))
         {
             return BadRequest("The OTP has expired or is invalid. Please request a new one.");
@@ -249,13 +275,14 @@ public class UserController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
     {
-        var user = await _userService.GetUserByEmailAsync(dto.Email);
+        var user = await _userService.GetUserByEmailAsync(dto.Email.Trim());
         if (user == null)
         {
             return BadRequest("Invalid request.");
         }
         // 1. Attempt to fetch the OTP from RAM using the email key
-        string cacheKey = $"OTP_{dto.Email}";
+        var normalizedEmail = user.Email.Trim().ToLowerInvariant();
+        string cacheKey = $"OTP_{normalizedEmail}";
         if (!_cache.TryGetValue(cacheKey, out string storedOtp))
         {
             // If the key doesn't exist, it means the 1-minute timer ran out and RAM deleted it!

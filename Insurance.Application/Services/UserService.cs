@@ -36,21 +36,14 @@ namespace Insurance.Application.Services
 
         public async Task<User> GetUserByEmailAsync(string email)
         {
-            try
-            {
-                var user = await _userRepository.GetUserByEmailAsync(email);
+            var user = await _userRepository.GetUserByEmailAsync(email);
 
-                if (user == null)
-                {
-                    throw new KeyNotFoundException($"User with email {email} not found.");
-                }
-
-                return user;
-            }
-            catch (Exception ex)
+            if (user == null)
             {
-                throw new Exception("Error occurred while fetching user by email.", ex);
+                throw new KeyNotFoundException($"User with email {email} not found.");
             }
+
+            return user;
         }
 
         public async Task<IEnumerable<User>> GetAllUsersAsync()
